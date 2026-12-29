@@ -1,0 +1,70 @@
+name: Build Demo IPA (Vietnam flag overlay)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-demo-vn-flag
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Verify overlay sprite
+        run: |
+          set -euo pipefail
+          test -f demo/app/revealer_squircle.png
+          sips -g pixelWidth -g pixelHeight -g hasAlpha demo/app/revealer_squircle.png
+
+      - name: Build Demo
+        run: >-
+          xcodebuild
+          -project demo/Demo.xcodeproj
+          -scheme Demo
+          -configuration Release
+          -sdk iphoneos
+          -destination 'generic/platform=iOS'
+          -derivedDataPath "$RUNNER_TEMP/Demo"
+          CODE_SIGNING_ALLOWED=NO
+          clean build
+
+      - name: Package unsigned Demo IPA
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts "$RUNNER_TEMP/DemoIPA/Payload"
+          cp -R "$RUNNER_TEMP/Demo/Build/Products/Release-iphoneos/Demo.app" \
+            "$RUNNER_TEMP/DemoIPA/Payload/"
+          ditto -c -k --sequesterRsrc --keepParent \
+            "$RUNNER_TEMP/DemoIPA/Payload" artifacts/Demo-vn-flag.ipa
+
+      - name: Upload Demo IPA artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Demo-vn-flag-unsigned
+          path: artifacts/Demo-vn-flag.ipa
+          if-no-files-found: error
+
+      - name: Publish Demo IPA release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="demo-vn-flag-latest"
+          title="Demo IPA - Vietnam flag circular overlay"
+          notes="Unsigned Demo IPA built from commit [$GITHUB_SHA]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA). The animated SpringBoard overlay sprite \`revealer_squircle.png\` is replaced with a 200x200 circular Vietnam flag (red circle, yellow five-star). Demo functionality and animation coordinates are unchanged from Revealer-team/Terminus."
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" artifacts/Demo-vn-flag.ipa --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$title" --notes "$notes" --latest
+          else
+            gh release create "$tag" artifacts/Demo-vn-flag.ipa --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$title" --notes "$notes" --latest
+          fi

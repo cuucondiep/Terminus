@@ -1409,12 +1409,12 @@ int rc_run(void (^progress)(NSInteger stage))
     }
     NSLog(@"[rc] demo: path=%#llx img=%#llx", pathStr, img);
     if (!img) goto out;
-    // The bundled PNG is 200x200 pixels: load it as a 2x image so the view
-    // is 100x100 points and the sprite is crisp on a 2x display.
+    // The bundled PNG is 50x50 pixels: load it as a 1x image so the view
+    // is 50x50 points.
     if (imgCls) {
         uint64_t cg = rc_msg(&s, img, "CGImage", 0, 0, 0, 0, 0);
         if (cg) {
-            rc_session_call(&s, difftimeFn, (uint64_t[]){2, 0}, 2, 8000);
+            rc_session_call(&s, difftimeFn, (uint64_t[]){1, 0}, 2, 8000);
             uint64_t scaled = rc_msg(&s, imgCls,
                 "imageWithCGImage:scale:orientation:", 2, cg, 0, 0, 0);
             NSLog(@"[rc] demo: cg=%#llx scaled=%#llx", cg, scaled);
